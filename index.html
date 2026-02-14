@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICSE Smart Study AI</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #f3f4f6;
+}
+
+header {
+    padding: 15px;
+    text-align: center;
+    font-size: 20px;
+    font-weight: bold;
+    background: #4f46e5;
+    color: white;
+}
+
+.container {
+    padding: 15px;
+}
+
+.card {
+    background: white;
+    padding: 15px;
+    border-radius: 12px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+    margin-bottom: 15px;
+}
+
+input, select, button {
+    width: 100%;
+    padding: 10px;
+    margin-top: 8px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+
+button {
+    background: #4f46e5;
+    color: white;
+    border: none;
+    font-weight: bold;
+}
+
+.chatbox {
+    height: 350px;
+    overflow-y: auto;
+    padding: 10px;
+    border-radius: 10px;
+    background: #f9fafb;
+    margin-bottom: 10px;
+}
+
+.message { margin: 8px 0; }
+.bot { color: #4f46e5; }
+.user { text-align: right; }
+
+.hidden { display: none; }
+
+.admin-box {
+    background: #111827;
+    color: white;
+    padding: 10px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>ICSE Smart Study AI 🤖</header>
+
+<div class="container">
+
+<!-- LOGIN SECTION -->
+<div id="authSection" class="card">
+    <h3>Login</h3>
+    <input type="text" id="username" placeholder="Your Name (admin for dashboard)">
+    <select id="studentClass">
+        <option value="">Select Class</option>
+        <option value="9">Class 9</option>
+        <option value="10">Class 10</option>
+    </select>
+    <button onclick="login()">Enter</button>
+</div>
+
+<!-- CHAT SECTION -->
+<div id="chatSection" class="hidden">
+    <div class="card">
+
+        <div id="adminPanel" class="admin-box hidden"></div>
+
+        <div class="chatbox" id="chatbox"></div>
+
+        <input type="text" id="userInput" placeholder="Ask about any chapter...">
+        <button onclick="sendMessage()">Send</button>
+        <button onclick="logout()" style="background:#dc2626;margin-top:8px;">Logout</button>
+
+    </div>
+</div>
+
+</div>
+
+<script>
+
+const BACKEND_URL = "https://https://icse-study-backend.onrender.com";
+
+let studentData = {};
+
+function login() {
+
+    let name = document.getElementById("username").value.trim();
+    let classLevel = document.getElementById("studentClass").value;
+
+    if(name === "" || classLevel === "") {
+        alert("Enter name and class");
+        return;
+    }
+
+    studentData = { name, classLevel };
+
+    localStorage.setItem("icseUser", JSON.stringify(studentData));
+
+    document.getElementById("authSection").classList.add("hidden");
+    document.getElementById("chatSection").classList.remove("hidden");
+
+    botMessage("Welcome " + name + " (Class " + classLevel + ")");
+    checkAdmin();
+}
+
+function logout() {
+    localStorage.removeItem("icseUser");
+    location.reload();
+}
+
+function botMessage(msg) {
+    let chat = document.getElementById("chatbox");
+    chat.innerHTML += `<div class="message bot">🤖 ${msg}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+}
+
+function userMessage(msg) {
+    let chat = document.getElementById("chatbox");
+    chat.innerHTML += `<div class="message user">${msg}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+}
+
+async function sendMessage() {
+
+    let input = document.getElementById("userInput");
+    let text = input.value;
+
+    if(text === "") return;
+
+    userMessage(text);
+    input.value = "";
+
+    botMessage("Thinking... 🤔");
+
+    try {
+
+        const response = await fetch(`${BACKEND_URL}/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                message: text,
+                name: studentData.name,
+                classLevel: studentData.classLevel
+            })
+        });
+
+        const data = await response.json();
+
+        document.querySelector(".chatbox").lastChild.remove();
+
+        if(data.reply) {
+            botMessage(data.reply);
+        } else {
+            botMessage("Error from server ❗");
+        }
+
+        checkAdmin();
+
+    } catch (error) {
+        botMessage("Server error ❗");
+    }
+}
+
+async function checkAdmin() {
+
+    if(studentData.name.toLowerCase() === "admin") {
+
+        document.getElementById("adminPanel").classList.remove("hidden");
+
+        try {
+
+            const response = await fetch(`${BACKEND_URL}/admin`);
+            const users = await response.json();
+
+            let panel = `<h4>ADMIN DASHBOARD</h4>`;
+
+            panel += `Total Users: ${users.length}<br><br>`;
+
+            users.forEach(user => {
+                panel += `
+                ${user.name} (Class ${user.classLevel})  
+                - Messages Today: ${user.count}<br>
+                `;
+            });
+
+            document.getElementById("adminPanel").innerHTML = panel;
+
+        } catch (error) {
+            document.getElementById("adminPanel").innerHTML = "Error loading admin data.";
+        }
+    }
+}
+
+window.onload = function() {
+    let saved = localStorage.getItem("icseUser");
+    if(saved) {
+        studentData = JSON.parse(saved);
+        document.getElementById("authSection").classList.add("hidden");
+        document.getElementById("chatSection").classList.remove("hidden");
+        botMessage("Welcome back " + studentData.name);
+        checkAdmin();
+    }
+}
+
+</script>
+
+</body>
+</html>
